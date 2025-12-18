@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Vu Duc Dung - Pixel RPG Resume Pro</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #1a1a1e;
+            color: #fff;
+            font-family: 'Press Start 2P', cursive;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            aspect-ratio: 4/3;
+            background: #000;
+            border: 6px solid #333;
+            box-shadow: 0 0 40px rgba(0,0,0,0.8);
+            image-rendering: pixelated;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Retro CRT Filter */
+        .crt-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%), 
+                        linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
+            background-size: 100% 3px, 3px 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        /* Dialogue UI */
+        #ui-layer {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            right: 20px;
+            height: 160px;
+            background: rgba(20, 20, 40, 0.95);
+            border: 4px solid #fff;
+            box-shadow: 4px 4px 0 #000;
+            padding: 20px;
+            display: none;
+            z-index: 20;
+            flex-direction: column;
+        }
+
+        #dialogue-title {
+            color: #00ffcc;
+            font-size: 14px;
+            margin-bottom: 12px;
+            border-bottom: 2px solid #333;
+            padding-bottom: 5px;
+        }
+
+        #dialogue-text {
+            font-size: 11px;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            color: #eee;
+        }
+
+        #close-btn {
+            position: absolute;
+            bottom: 15px;
+            right: 15px;
+            background: #fff;
+            color: #000;
+            border: none;
+            padding: 8px 12px;
+            font-family: inherit;
+            font-size: 10px;
+            cursor: pointer;
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+
+        /* Controls */
+        #mobile-controls {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            right: 20px;
+            height: 140px;
+            display: none;
+            z-index: 30;
+            pointer-events: none;
+        }
+
+        .d-pad {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 130px;
+            height: 130px;
+            pointer-events: auto;
+        }
+
+        .d-btn {
+            position: absolute;
+            width: 44px;
+            height: 44px;
+            background: rgba(255, 255, 255, 0.15);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 4px;
+        }
+        
+        .d-up { top: 0; left: 43px; }
+        .d-down { bottom: 0; left: 43px; }
+        .d-left { top: 43px; left: 0; }
+        .d-right { top: 43px; right: 0; }
+
+        .action-btn {
+            position: absolute;
+            bottom: 10px;
+            right: 0;
+            width: 90px;
+            height: 90px;
+            background: rgba(0, 255, 204, 0.2);
+            border: 3px solid rgba(255, 255, 255, 0.4);
+            border-radius: 50%;
+            pointer-events: auto;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-size: 14px;
+        }
+
+        #loading {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            cursor: pointer;
+        }
+
+        .hint {
+            position: absolute;
+            top: 15px;
+            width: 100%;
+            text-align: center;
+            font-size: 9px;
+            color: #aaa;
+            z-index: 5;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div class="crt-overlay"></div>
+        <div class="hint">STORY: Explore Dung's Office • ARROWS to Move • SPACE to Talk</div>
+        <canvas id="gameCanvas"></canvas>
+        
+        <div id="ui-layer">
+            <div id="dialogue-title">ENTRY</div>
+            <div id="dialogue-text">...</div>
+            <button id="close-btn">OK</button>
+        </div>
+
+        <div id="mobile-controls">
+            <div class="d-pad">
+                <div class="d-btn d-up" data-key="ArrowUp"></div>
+                <div class="d-btn d-down" data-key="ArrowDown"></div>
+                <div class="d-btn d-left" data-key="ArrowLeft"></div>
+                <div class="d-btn d-right" data-key="ArrowRight"></div>
+            </div>
+            <div class="action-btn" data-key="Enter">ACTION</div>
+        </div>
+
+        <div id="loading">
+            <h1 style="color: #00ffcc; margin-bottom: 20px;">DUNG'S WORLD</h1>
+            <p style="font-size: 12px;">CLICK TO START MISSION</p>
+        </div>
+    </div>
+
+<script>
+/**
+ * DATA SOURCE - Vu Duc Dung's Career Path
+ */
+const RESUME_DATA = {
+    profile: {
+        title: "VU DUC DUNG - THE BRAIN",
+        text: "I am an adaptive marketer with 4 years of growth.\nMy goal: Help businesses scale efficiently.\n\n[SKILLS ACTIVE]\n• Adaptive Learning\n• Professional Communication\n• Project Management"
+    },
+    education: {
+        title: "KNOWLEDGE ARCHIVE",
+        text: "Industrial University (IUH)\n(2021 - 2025)\n\nUnlocked Subjects:\n• Basic Marketing (Score: 9.0)\n• Research (Score: 8.5)\n• Int'l Marketing (Score: 8.8)"
+    },
+    experience: {
+        title: "QUEST LOG: WORK",
+        text: "1. MILSGATE ACADEMY (Intern)\n- Mastered: Content, Video Editing, Meta Ads.\n- Event: Coordinated 2 major media events.\n\n2. ECORP ENGLISH (Sale/Mar)\n- Cold Calls: 30+/day.\n- Result: 1000+ leads from 5 universities."
+    },
+    volunteer: {
+        title: "GUILD: ACTIX CLUB",
+        text: "Content Writer (2 years)\n- Drafted viral social posts.\n- Key Project: 'Talkshow 101'.\n- Published on: Advertising VN, Brands VN."
+    },
+    skills: {
+        title: "POWER-UP INVENTORY",
+        text: "SPECIAL ITEMS:\n• Tomorrow Marketer Certificate (2024)\n\nABILITIES:\n• Content Writing Lvl Max\n• Canva Visuals Lvl 8\n• Meta Ads Strategist\n• Video Crafting"
+    }
+};
+
+/**
+ * AUDIO ENGINE
+ */
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playBeep(freq = 440, duration = 0.05) {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+}
+
+/**
+ * GAME ENGINE
+ */
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const uiLayer = document.getElementById('ui-layer');
+const titleEl = document.getElementById('dialogue-title');
+const textEl = document.getElementById('dialogue-text');
+const loadingScreen = document.getElementById('loading');
+const closeBtn = document.getElementById('close-btn');
+
+const SCALE = 2;
+const SPEED = 2.5;
+
+let gameState = {
+    width: 0,
+    height: 0,
+    keys: {},
+    player: { x: 0, y: 0, w: 24, h: 32, dir: 'down', moving: false, frame: 0, bob: 0 },
+    pet: { x: 0, y: 0, w: 16, h: 12, frame: 0 },
+    dialogueOpen: false,
+    interactTarget: null,
+    particles: [],
+    shake: 0
+};
+
+// Particles (Ambient Dust)
+for(let i=0; i<12; i++) {
+    gameState.particles.push({
+        x: Math.random() * 400,
+        y: Math.random() * 300,
+        size: Math.random() * 2 + 1,
+        speed: Math.random() * 0.15 + 0.05,
+        alpha: Math.random()
+    });
+}
+
+const objects = [
+    { id: 'desk', x: 50, y: 140, w: 90, h: 55, color: '#5D4037', label: 'Work Experience', data: RESUME_DATA.experience },
+    { id: 'bookshelf', x: 40, y: 30, w: 60, h: 85, color: '#3E2723', label: 'Education', data: RESUME_DATA.education },
+    { id: 'trophy', x: 290, y: 30, w: 45, h: 70, color: '#2c2c34', label: 'Skills/Certs', data: RESUME_DATA.skills },
+    { id: 'board', x: 280, y: 170, w: 65, h: 45, color: '#795548', label: 'Volunteering', data: RESUME_DATA.volunteer },
+    { id: 'dung', x: 180, y: 100, w: 24, h: 32, color: '#2196F3', label: 'Dung (Me)', data: RESUME_DATA.profile, type: 'npc' }
+];
+
+function resize() {
+    const container = document.getElementById('game-container');
+    gameState.width = container.clientWidth / SCALE;
+    gameState.height = container.clientHeight / SCALE;
+    canvas.width = gameState.width;
+    canvas.height = gameState.height;
+    
+    gameState.player.x = gameState.width / 2;
+    gameState.player.y = gameState.height - 60;
+}
+
+// Input
+window.addEventListener('keydown', e => {
+    gameState.keys[e.code] = true;
+    if (gameState.dialogueOpen && (e.code === 'Space' || e.code === 'Enter')) closeDialogue();
+    else if (!gameState.dialogueOpen && (e.code === 'Space' || e.code === 'Enter')) interact();
+});
+window.addEventListener('keyup', e => gameState.keys[e.code] = false);
+
+function interact() {
+    if (gameState.interactTarget) {
+        playBeep(600, 0.1);
+        gameState.shake = 8;
+        const data = gameState.interactTarget.data;
+        titleEl.textContent = data.title;
+        textEl.textContent = "";
+        uiLayer.style.display = 'flex';
+        gameState.dialogueOpen = true;
+
+        let i = 0;
+        const typeEffect = setInterval(() => {
+            if (!gameState.dialogueOpen) return clearInterval(typeEffect);
+            textEl.textContent += data.text.charAt(i);
+            i++;
+            if (i % 3 === 0) playBeep(200, 0.02);
+            if (i >= data.text.length) clearInterval(typeEffect);
+        }, 12);
+    }
+}
+
+function closeDialogue() {
+    playBeep(300, 0.05);
+    uiLayer.style.display = 'none';
+    gameState.dialogueOpen = false;
+}
+
+closeBtn.addEventListener('click', closeDialogue);
+
+function update() {
+    if (gameState.dialogueOpen) return;
+    if (gameState.shake > 0) gameState.shake *= 0.8;
+
+    let dx = 0, dy = 0;
+    if (gameState.keys['ArrowUp'] || gameState.keys['KeyW']) dy = -1;
+    if (gameState.keys['ArrowDown'] || gameState.keys['KeyS']) dy = 1;
+    if (gameState.keys['ArrowLeft'] || gameState.keys['KeyA']) dx = -1;
+    if (gameState.keys['ArrowRight'] || gameState.keys['KeyD']) dx = 1;
+
+    if (dx !== 0 || dy !== 0) {
+        gameState.player.moving = true;
+        gameState.player.frame += 0.2;
+        gameState.player.bob = Math.sin(Date.now() / 80) * 2;
+        
+        const nextX = gameState.player.x + dx * SPEED;
+        const nextY = gameState.player.y + dy * SPEED;
+        
+        if (nextX > 5 && nextX < gameState.width - 24) gameState.player.x = nextX;
+        if (nextY > 20 && nextY < gameState.height - 32) gameState.player.y = nextY;
+    } else {
+        gameState.player.moving = false;
+        gameState.player.bob = Math.sin(Date.now() / 400) * 1;
+    }
+
+    // Pet logic
+    const distToPlayer = Math.hypot(gameState.player.x - gameState.pet.x, gameState.player.y - gameState.pet.y);
+    if (distToPlayer > 35) {
+        gameState.pet.x += (gameState.player.x - 20 - gameState.pet.x) * 0.04;
+        gameState.pet.y += (gameState.player.y + 10 - gameState.pet.y) * 0.04;
+        gameState.pet.frame += 0.1;
+    }
+
+    // Particles
+    gameState.particles.forEach(p => {
+        p.y -= p.speed;
+        p.alpha = 0.2 + Math.sin(Date.now() / 1200) * 0.2;
+        if (p.y < -10) p.y = gameState.height + 10;
+    });
+
+    // Interaction Check
+    gameState.interactTarget = null;
+    objects.forEach(obj => {
+        const d = Math.hypot(gameState.player.x + 12 - (obj.x + obj.w/2), gameState.player.y + 16 - (obj.y + obj.h/2));
+        if (d < 45) gameState.interactTarget = obj;
+    });
+}
+
+/**
+ * RENDER ENGINE - ADVANCED PIXEL ART DRAWING
+ */
+function draw() {
+    ctx.save();
+    if (gameState.shake > 1) {
+        ctx.translate(Math.random()*gameState.shake - gameState.shake/2, Math.random()*gameState.shake - gameState.shake/2);
+    }
+
+    // Floor (Checkered Dark Wood)
+    ctx.fillStyle = '#2c2c34';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    ctx.strokeStyle = '#23232a';
+    ctx.lineWidth = 1;
+    for(let i=0; i<canvas.width; i+=32) {
+        for(let j=0; j<canvas.height; j+=32) {
+            if ((i+j)/32 % 2 === 0) {
+                ctx.fillStyle = '#2e2e38';
+                ctx.fillRect(i, j, 32, 32);
+            }
+        }
+    }
+
+    // Render Order (Y-sorting)
+    const entities = [...objects, { ...gameState.player, type: 'player' }, { ...gameState.pet, type: 'pet' }];
+    entities.sort((a,b) => (a.y + (a.h||32)) - (b.y + (b.h||32)));
+
+    entities.forEach(ent => {
+        if (ent.type === 'player') drawPlayer(ent);
+        else if (ent.type === 'pet') drawPet(ent);
+        else if (ent.type === 'npc') drawNPC(ent);
+        else drawObject(ent);
+    });
+
+    // Particles
+    gameState.particles.forEach(p => {
+        ctx.fillStyle = `rgba(255, 255, 255, ${p.alpha})`;
+        ctx.fillRect(p.x, p.y, p.size, p.size);
+    });
+
+    // Interaction Prompt
+    if (gameState.interactTarget && !gameState.dialogueOpen) {
+        const t = gameState.interactTarget;
+        ctx.fillStyle = '#fff';
+        ctx.font = '7px "Press Start 2P"';
+        ctx.textAlign = 'center';
+        const label = `Check ${t.label}`;
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.fillRect(gameState.player.x - 30, gameState.player.y - 25, 84, 12);
+        ctx.fillStyle = '#00ffcc';
+        ctx.fillText(label, gameState.player.x + 12, gameState.player.y - 17 + Math.sin(Date.now()/150)*2);
+    }
+
+    ctx.restore();
+}
+
+function drawPlayer(p) {
+    ctx.save();
+    ctx.translate(p.x, p.y + p.bob);
+    // Shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath(); ctx.ellipse(12, 30, 8, 3, 0, 0, Math.PI*2); ctx.fill();
+    // Body (Red hoodie)
+    ctx.fillStyle = '#FF5252'; ctx.fillRect(4, 12, 16, 14);
+    ctx.fillStyle = '#D32F2F'; ctx.fillRect(10, 16, 4, 8); // Zipper line
+    // Face
+    ctx.fillStyle = '#FFD180'; ctx.fillRect(4, 2, 16, 14);
+    // Hair
+    ctx.fillStyle = '#3E2723'; ctx.fillRect(2, 0, 20, 6);
+    // Legs (Jeans)
+    ctx.fillStyle = '#3F51B5';
+    const lOff = p.moving ? Math.sin(p.frame)*4 : 0;
+    ctx.fillRect(5, 26 + lOff, 5, 6); ctx.fillRect(14, 26 - lOff, 5, 6);
+    ctx.restore();
+}
+
+function drawNPC(n) {
+    ctx.save();
+    ctx.translate(n.x, n.y + Math.sin(Date.now()/500)*1);
+    // Shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath(); ctx.ellipse(12, 30, 8, 3, 0, 0, Math.PI*2); ctx.fill();
+    // Suit (Professional)
+    ctx.fillStyle = '#1e1e24'; ctx.fillRect(4, 12, 16, 16);
+    ctx.fillStyle = '#fff'; ctx.fillRect(10, 12, 4, 6); // Shirt peak
+    ctx.fillStyle = '#f44336'; ctx.fillRect(11, 14, 2, 4); // Tie
+    // Head
+    ctx.fillStyle = '#FFD180'; ctx.fillRect(4, 2, 16, 14);
+    // Hair
+    ctx.fillStyle = '#111'; ctx.fillRect(3, 0, 18, 5);
+    ctx.restore();
+}
+
+function drawPet(pet) {
+    ctx.save();
+    ctx.translate(pet.x, pet.y + Math.sin(Date.now()/300)*2);
+    ctx.fillStyle = '#FFB74D'; 
+    ctx.fillRect(0, 4, 14, 10); // Body
+    ctx.fillRect(2, 0, 8, 8); // Head
+    ctx.fillStyle = '#111'; ctx.fillRect(3, 3, 2, 2); // Eye
+    // Ears
+    ctx.fillStyle = '#FFB74D'; ctx.fillRect(2, -2, 2, 2); ctx.fillRect(8, -2, 2, 2);
+    // Feet
+    ctx.fillStyle = '#E65100'; ctx.fillRect(2, 12, 3, 3); ctx.fillRect(9, 12, 3, 3);
+    ctx.restore();
+}
+
+function drawObject(o) {
+    const {x, y, w, h} = o;
+    ctx.save();
+    
+    if (o.id === 'desk') {
+        // Shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.fillRect(x+5, y+h-5, w-10, 8);
+        // Table Legs
+        ctx.fillStyle = '#3E2723';
+        ctx.fillRect(x+5, y+h-25, 6, 25); ctx.fillRect(x+w-11, y+h-25, 6, 25);
+        // Table Top
+        ctx.fillStyle = '#5D4037'; ctx.fillRect(x, y+10, w, 15);
+        // PC Setup
+        ctx.fillStyle = '#111'; ctx.fillRect(x+25, y-10, 40, 25); // Monitor case
+        ctx.fillStyle = '#00ffcc'; // Glowing screen
+        ctx.globalAlpha = 0.4 + Math.sin(Date.now()/400)*0.1;
+        ctx.fillRect(x+27, y-8, 36, 21);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#444'; ctx.fillRect(x+20, y+20, 50, 4); // Keyboard
+        // Office Chair
+        ctx.fillStyle = '#222'; ctx.fillRect(x+w/2-15, y+30, 30, 8); // Seat
+        ctx.fillRect(x+w/2-2, y+38, 4, 12); // Base
+    } 
+    else if (o.id === 'bookshelf') {
+        // Shelf Body
+        ctx.fillStyle = '#3E2723'; ctx.fillRect(x, y, w, h);
+        // Dividers
+        ctx.fillStyle = '#2a1a17';
+        for(let i=0; i<4; i++) ctx.fillRect(x+2, y+10+(i*20), w-4, 3);
+        // Books (Randomized colors)
+        const colors = ['#D32F2F', '#388E3C', '#1976D2', '#FBC02D', '#7B1FA2'];
+        for(let k=0; k<4; k++) {
+            for(let j=0; j<5; j++) {
+                ctx.fillStyle = colors[(k+j)%5];
+                ctx.fillRect(x+6+(j*10), y+13+(k*20), 6, 17);
+            }
+        }
+        // Small Plant on top
+        ctx.fillStyle = '#795548'; ctx.fillRect(x+10, y-8, 12, 8); // Pot
+        ctx.fillStyle = '#4CAF50'; ctx.fillRect(x+8, y-14, 16, 6); // Leaf
+    }
+    else if (o.id === 'trophy') {
+        // Glass Case
+        ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = '#555'; ctx.strokeRect(x, y, w, h);
+        // Base
+        ctx.fillStyle = '#3E2723'; ctx.fillRect(x-5, y+h-10, w+10, 15);
+        // Main Trophy
+        ctx.fillStyle = '#FFD700';
+        const tx = x + w/2;
+        ctx.beginPath(); ctx.moveTo(tx-10, y+10); ctx.lineTo(tx+10, y+10); ctx.lineTo(tx+6, y+25); ctx.lineTo(tx-6, y+25); ctx.fill();
+        ctx.fillRect(tx-3, y+25, 6, 8); // Stem
+        ctx.fillRect(tx-8, y+33, 16, 4); // Trophy Base
+        // Sparkle
+        if (Math.sin(Date.now()/200) > 0.8) {
+            ctx.fillStyle = '#fff'; ctx.fillRect(tx+5, y+15, 2, 2);
+        }
+    }
+    else if (o.id === 'board') {
+        // Wooden Frame
+        ctx.fillStyle = '#5D4037'; ctx.fillRect(x, y, w, h);
+        // Cork Area
+        ctx.fillStyle = '#C19A6B'; ctx.fillRect(x+4, y+4, w-8, h-8);
+        // Sticky Notes
+        ctx.fillStyle = '#FFEB3B'; ctx.fillRect(x+8, y+8, 12, 12); // Yellow note
+        ctx.fillStyle = '#E91E63'; ctx.fillRect(x+25, y+20, 15, 10); // Pink note
+        ctx.fillStyle = '#03A9F4'; ctx.fillRect(x+45, y+8, 10, 15); // Blue note
+        // Pins
+        ctx.fillStyle = '#f00'; ctx.fillRect(x+13, y+8, 2, 2);
+    }
+
+    ctx.restore();
+}
+
+// Game Loop
+function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+// Init
+loadingScreen.addEventListener('click', () => {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    loadingScreen.style.display = 'none';
+    resize();
+    requestAnimationFrame(loop);
+});
+
+// Controls
+const dBtns = document.querySelectorAll('.d-btn');
+dBtns.forEach(b => {
+    b.addEventListener('touchstart', e => { e.preventDefault(); gameState.keys[b.dataset.key] = true; });
+    b.addEventListener('touchend', e => { e.preventDefault(); gameState.keys[b.dataset.key] = false; });
+});
+document.querySelector('.action-btn').addEventListener('touchstart', e => {
+    e.preventDefault();
+    if(gameState.dialogueOpen) closeDialogue(); else interact();
+});
+
+window.addEventListener('resize', resize);
+</script>
+</body>
+</html>
